@@ -26,15 +26,17 @@ interface MintState {
   peakSlot: number;
   lastRq: bigint;
   peakRq: bigint;
+  slot01RqMax: bigint;
   totalVolLamports: bigint;
   first2VolLamports: bigint;
   totalBuys: number;
   smallBuys: number;
   balances: Map<Pubkey, bigint>;
-  totalNetTokens: bigint;
+  earlyBuyers: Set<Pubkey>;
   recent: RecentTrade[];
   recentHead: number;
-  enteredBefore: boolean;
+  enteredTierA: boolean;
+  enteredTierB: boolean;
 }
 
 interface PositionMeta {
@@ -45,13 +47,15 @@ interface PositionMeta {
   bestSlotSinceEntry: number;
   exiting: boolean;
   pyramidAdds: number;
+  isTierA: boolean;
 }
 
-interface ConcentrationMetrics {
+interface HolderProfile {
   activeHolders: number;
   top1Share: number;
   top3Share: number;
   creatorShare: number;
+  bundleHeldShare: number;
 }
 
 interface FlowMetrics {
@@ -63,14 +67,24 @@ interface FlowMetrics {
 }
 
 const ONE_SOL = LAMPORTS_PER_SOL;
-const MIN_ENTRY_LAMPORTS = 20_000_000n; // 0.02 SOL safely clears 0.01 SOL round-trip guardrail
-const SMALL_BUY_CUTOFF = 300_000_000n;  // 0.30 SOL
+const MIN_ENTRY_A = 20_000_000n;       // 0.02 SOL minimum for Tier-A conviction entries
+const SCOUT_TARGET = 13_000_000n;      // 0.013 SOL lightweight scout (> 0.01 SOL guardrail floor)
+const SCOUT_MIN = 11_000_000n;         // 0.011 SOL minimum scout size
+const QUALIFY_BUY_FLOOR = 10_000_000n; // 0.01 SOL competition round-trip threshold
+const SMALL_BUY_CUTOFF = 300_000_000n; // 0.30 SOL threshold for micro-buy / bump-bot detection
+
+const TARGET_QUALIFYING_MINTS = 26;
+const MAX_BUNDLE_HELD_A = 0.38;
+const MAX_BUNDLE_HELD_B = 0.55;
+const SCOUT_HOLD_SLOTS = 20;
 
 export class OrganicMomentumStrategy {
   private readonly mints = new Map<Pubkey, MintState>();
   private readonly posMeta = new Map<Pubkey, PositionMeta>();
   private readonly pendingBuyMints = new Set<Pubkey>();
   private readonly pendingSellMints = new Set<Pubkey>();
+  private readonly openBoughtLamports = new Map<Pubkey, bigint>();
+  private readonly qualifiedMints = new Set<Pubkey>();
 
   onBatch(state: BotState, batch: Batch): OrderInput[] {
     this.syncFillsAndPending(state, batch);
@@ -81,7 +95,13 @@ export class OrganicMomentumStrategy {
     const maxOrders = state.hello.caps.max_orders_per_batch;
     const txFee = state.txFeeLamports();
 
-    // 1. Evaluate exits first so freed cash/slots are prioritized cleanly
+    let freeCash = state.freeCashLamports();
+    const cashReserve = txFee * 20n;
+    const equity = this.estimateEquity(state);
+    let totalDeployed = this.totalDeployedLamports(state);
+    const maxPortfolioDeployed = (equity * 72n) / 100n;
+
+    // 1. Evaluate promotions (Tier-B -> Tier-A with full top-up) & exits
     const heldMints = [...state.positions.keys()].sort();
     for (const mint of heldMints) {
       if (orders.length >= maxOrders) break;
@@ -95,37 +115,70 @@ export class OrganicMomentumStrategy {
       const pm = this.posMeta.get(mint);
       if (!ms || !pm) continue;
 
-      if (pm.exiting || this.shouldExit(ms, pm, batch.slot)) {
+      const fl = this.computeFlow(ms, batch.slot);
+
+      // Promote a held Tier-B scout if it earns full Tier-A qualification, topping up to full Tier-A size
+      if (!pm.isTierA && !pm.exiting && !this.pendingBuyMints.has(mint)) {
+        const prof = this.computeHolderProfile(ms);
+        if (this.passesTierA(ms, batch.slot, prof, fl)) {
+          pm.isTierA = true;
+          ms.enteredTierA = true;
+          pm.entrySlot = batch.slot;
+          pm.entryRq = ms.lastRq;
+          pm.bestPriceSinceEntry = ms.lastPrice;
+          pm.bestSlotSinceEntry = batch.slot;
+
+          const topUp = this.computeTierAInitialSize(state, ms, equity);
+          const portRoom = maxPortfolioDeployed > totalDeployed ? maxPortfolioDeployed - totalDeployed : 0n;
+          const add = topUp < portRoom ? topUp : portRoom;
+          if (add >= MIN_ENTRY_A && freeCash >= add + txFee + cashReserve) {
+            orders.push({
+              side: 'buy',
+              mint,
+              quote_lamports: add,
+              max_slippage_bps: 800,
+            });
+            freeCash -= add + txFee;
+            totalDeployed += add;
+            this.pendingBuyMints.add(mint);
+          }
+          continue;
+        }
+      }
+
+      if (pm.exiting || this.shouldExit(ms, pm, fl, batch.slot)) {
         pm.exiting = true;
-        if (state.freeCashLamports() >= txFee) {
+        if (freeCash >= txFee) {
           orders.push({
             side: 'sell',
             mint,
             token_amount: holding.token_amount,
             max_slippage_bps: 2500,
           });
+          freeCash -= txFee;
           this.pendingSellMints.add(mint);
         }
       }
     }
 
-    // 2. Evaluate pyramiding into confirmed organic winners
-    let freeCash = state.freeCashLamports() - BigInt(orders.length) * txFee;
-    const cashReserve = txFee * 20n;
-    const equity = this.estimateEquity(state);
-
+    // 2. Pyramid into confirmed, bundle-clean Tier-A winners
     for (const mint of heldMints) {
       if (orders.length >= maxOrders) break;
+      if (totalDeployed >= maxPortfolioDeployed) break;
       if (this.pendingBuyMints.has(mint) || this.pendingSellMints.has(mint)) continue;
       const curve = state.curves.get(mint);
       if (!curve || curve.complete) continue;
       const holding = state.positions.get(mint);
       const ms = this.mints.get(mint);
       const pm = this.posMeta.get(mint);
-      if (!holding || !ms || !pm || pm.exiting) continue;
+      if (!holding || !ms || !pm || pm.exiting || !pm.isTierA) continue;
 
-      const addLamports = this.computePyramidSize(state, ms, pm, holding.token_amount, holding.cost_lamports, equity, batch.slot);
-      if (addLamports >= MIN_ENTRY_LAMPORTS && freeCash >= addLamports + txFee + cashReserve) {
+      const markValue = this.markPositionValue(curve, holding.token_amount);
+      let addLamports = this.computePyramidSize(state, ms, pm, holding.cost_lamports, markValue, equity, batch.slot);
+      const portRoom = maxPortfolioDeployed > totalDeployed ? maxPortfolioDeployed - totalDeployed : 0n;
+      if (addLamports > portRoom) addLamports = portRoom;
+
+      if (addLamports >= MIN_ENTRY_A && freeCash >= addLamports + txFee + cashReserve) {
         orders.push({
           side: 'buy',
           mint,
@@ -133,42 +186,69 @@ export class OrganicMomentumStrategy {
           max_slippage_bps: 800,
         });
         freeCash -= addLamports + txFee;
+        totalDeployed += addLamports;
         this.pendingBuyMints.add(mint);
         pm.pyramidAdds += 1;
       }
     }
 
-    // 3. Evaluate fresh entries on mints that had activity in this slot
+    // 3. Evaluate fresh entries on active mints (Tier-A priority, then zero-interference Tier-B scout)
     let committed = state.committedPositionCount();
     const maxPos = state.hello.caps.max_open_positions;
-    if (committed < maxPos && orders.length < maxOrders && freeCash > MIN_ENTRY_LAMPORTS + txFee + cashReserve) {
+    if (committed < maxPos && orders.length < maxOrders && freeCash > SCOUT_MIN + txFee + cashReserve) {
       const touched = new Set<Pubkey>();
       for (const ev of batch.events) {
         if (ev.event === 'TradeEvent') touched.add(ev.mint);
       }
 
-      const candidates: { mint: Pubkey; score: number; size: bigint }[] = [];
+      const candsA: { mint: Pubkey; score: number; size: bigint }[] = [];
+      const candsB: { mint: Pubkey; score: number; size: bigint }[] = [];
+
+      const needMoreMints = this.qualifiedMints.size < TARGET_QUALIFYING_MINTS;
+      const activeTierBCount = this.countActiveTierB(state);
+
       for (const mint of [...touched].sort()) {
         if (state.positions.has(mint) || this.pendingBuyMints.has(mint) || this.pendingSellMints.has(mint)) continue;
         const ms = this.mints.get(mint);
         const curve = state.curves.get(mint);
         if (!ms || !curve || curve.complete || ms.complete) continue;
-        if (ms.enteredBefore) continue;
+        const maxBuy = state.maxBuyLamports(mint);
+        if (maxBuy < SCOUT_MIN) continue;
 
-        const evalRes = this.evaluateEntry(state, ms, batch.slot, equity);
-        if (evalRes !== null) {
-          candidates.push({ mint, score: evalRes.score, size: evalRes.size });
+        const prof = this.computeHolderProfile(ms);
+        const fl = this.computeFlow(ms, batch.slot);
+
+        if (!ms.enteredTierA && this.passesTierA(ms, batch.slot, prof, fl)) {
+          const size = this.computeTierAInitialSize(state, ms, equity);
+          if (size >= MIN_ENTRY_A) {
+            const rqSol = Number(ms.lastRq) / 1e9;
+            const score =
+              fl.uniqueBuyers20 * 2.0 +
+              rqSol * 0.5 +
+              (0.4 - prof.top3Share) * 50.0 +
+              (MAX_BUNDLE_HELD_A - prof.bundleHeldShare) * 35.0;
+            candsA.push({ mint, score, size });
+          }
+          continue;
+        }
+
+        if (needMoreMints && activeTierBCount === 0 && !ms.enteredTierB && !ms.enteredTierA && this.passesTierB(ms, batch.slot, prof, fl)) {
+          const safeCap = (maxBuy * 95n) / 100n;
+          const size = safeCap < SCOUT_TARGET ? safeCap : SCOUT_TARGET;
+          if (size >= SCOUT_MIN) {
+            const score = fl.uniqueBuyers20 * 2.0 + prof.activeHolders * 0.5 + (MAX_BUNDLE_HELD_B - prof.bundleHeldShare) * 20.0;
+            candsB.push({ mint, score, size });
+          }
         }
       }
 
-      // Deterministic ranking: higher score first, mint pubkey tie-breaker
-      candidates.sort((a, b) => (b.score !== a.score ? b.score - a.score : a.mint.localeCompare(b.mint)));
-
-      for (const c of candidates) {
+      // Execute Tier-A candidates first
+      candsA.sort((a, b) => (b.score !== a.score ? b.score - a.score : a.mint.localeCompare(b.mint)));
+      for (const c of candsA) {
         if (committed >= maxPos || orders.length >= maxOrders) break;
-        const size = c.size;
-        if (size < MIN_ENTRY_LAMPORTS) continue;
-        if (freeCash < size + txFee + cashReserve) continue;
+        const portRoom = maxPortfolioDeployed > totalDeployed ? maxPortfolioDeployed - totalDeployed : 0n;
+        const size = c.size < portRoom ? c.size : portRoom;
+        if (size < MIN_ENTRY_A || freeCash < size + txFee + cashReserve) continue;
 
         orders.push({
           side: 'buy',
@@ -177,14 +257,49 @@ export class OrganicMomentumStrategy {
           max_slippage_bps: 800,
         });
         freeCash -= size + txFee;
+        totalDeployed += size;
         committed += 1;
         this.pendingBuyMints.add(c.mint);
         const ms = this.mints.get(c.mint);
-        if (ms) ms.enteredBefore = true;
+        if (ms) ms.enteredTierA = true;
+      }
+
+      // Execute at most 1 lightweight Tier-B scout ONLY if >= 2 slots remain open for Tier-A
+      if (needMoreMints && activeTierBCount === 0 && committed <= maxPos - 3 && orders.length < maxOrders && candsB.length > 0) {
+        candsB.sort((a, b) => (b.score !== a.score ? b.score - a.score : a.mint.localeCompare(b.mint)));
+        const topB = candsB[0];
+        if (freeCash >= topB.size + txFee + cashReserve) {
+          orders.push({
+            side: 'buy',
+            mint: topB.mint,
+            quote_lamports: topB.size,
+            max_slippage_bps: 900,
+          });
+          freeCash -= topB.size + txFee;
+          totalDeployed += topB.size;
+          committed += 1;
+          this.pendingBuyMints.add(topB.mint);
+          const ms = this.mints.get(topB.mint);
+          if (ms) ms.enteredTierB = true;
+        }
       }
     }
 
     return orders;
+  }
+
+  private countActiveTierB(state: BotState): number {
+    let count = 0;
+    for (const [mint, pm] of this.posMeta) {
+      if (!pm.isTierA && state.positions.has(mint)) count += 1;
+    }
+    for (const p of state.pending.values()) {
+      if (p.order.side === 'buy') {
+        const ms = this.mints.get(p.order.mint);
+        if (ms && ms.enteredTierB && !ms.enteredTierA) count += 1;
+      }
+    }
+    return count;
   }
 
   private syncFillsAndPending(state: BotState, batch: Batch): void {
@@ -196,7 +311,10 @@ export class OrganicMomentumStrategy {
     }
 
     for (const f of batch.fills) {
-      if (f.side === 'buy' && f.status === 'filled') {
+      if (f.status !== 'filled') continue;
+      if (f.side === 'buy') {
+        const prev = this.openBoughtLamports.get(f.mint) ?? 0n;
+        this.openBoughtLamports.set(f.mint, prev + BigInt(f.quote_lamports));
         const ms = this.mints.get(f.mint);
         if (!this.posMeta.has(f.mint) && ms) {
           this.posMeta.set(f.mint, {
@@ -207,7 +325,14 @@ export class OrganicMomentumStrategy {
             bestSlotSinceEntry: f.slot,
             exiting: false,
             pyramidAdds: 0,
+            isTierA: ms.enteredTierA,
           });
+        }
+      } else if (f.side === 'sell') {
+        if (!state.positions.has(f.mint)) {
+          const bought = this.openBoughtLamports.get(f.mint) ?? 0n;
+          if (bought >= QUALIFY_BUY_FLOOR) this.qualifiedMints.add(f.mint);
+          this.openBoughtLamports.delete(f.mint);
         }
       }
     }
@@ -237,6 +362,7 @@ export class OrganicMomentumStrategy {
           bestSlotSinceEntry: slot,
           exiting: false,
           pyramidAdds: 0,
+          isTierA: ms ? ms.enteredTierA : true,
         });
       }
     }
@@ -259,15 +385,17 @@ export class OrganicMomentumStrategy {
           peakSlot: ev.slot,
           lastRq: 0n,
           peakRq: 0n,
+          slot01RqMax: 0n,
           totalVolLamports: 0n,
           first2VolLamports: 0n,
           totalBuys: 0,
           smallBuys: 0,
           balances: new Map<Pubkey, bigint>(),
-          totalNetTokens: 0n,
+          earlyBuyers: new Set<Pubkey>(),
           recent: [],
           recentHead: 0,
-          enteredBefore: false,
+          enteredTierA: false,
+          enteredTierB: false,
         });
       } else if (ev.event === 'TradeEvent') {
         this.ingestTrade(ev);
@@ -292,15 +420,17 @@ export class OrganicMomentumStrategy {
         peakSlot: ev.slot,
         lastRq: 0n,
         peakRq: 0n,
+        slot01RqMax: 0n,
         totalVolLamports: 0n,
         first2VolLamports: 0n,
         totalBuys: 0,
         smallBuys: 0,
         balances: new Map<Pubkey, bigint>(),
-        totalNetTokens: 0n,
+        earlyBuyers: new Set<Pubkey>(),
         recent: [],
         recentHead: 0,
-        enteredBefore: false,
+        enteredTierA: false,
+        enteredTierB: false,
       };
       this.mints.set(ev.mint, ms);
     }
@@ -329,15 +459,13 @@ export class OrganicMomentumStrategy {
       ms.totalBuys += 1;
       if (q <= SMALL_BUY_CUTOFF) ms.smallBuys += 1;
       ms.balances.set(ev.user, prevBal + tok);
-      ms.totalNetTokens += tok;
-    } else {
-      if (tok >= prevBal) {
-        ms.balances.delete(ev.user);
-        ms.totalNetTokens = ms.totalNetTokens > prevBal ? ms.totalNetTokens - prevBal : 0n;
-      } else {
-        ms.balances.set(ev.user, prevBal - tok);
-        ms.totalNetTokens = ms.totalNetTokens > tok ? ms.totalNetTokens - tok : 0n;
+      if (ev.slot <= ms.createdSlot + 1) {
+        ms.earlyBuyers.add(ev.user);
+        if (rq > ms.slot01RqMax) ms.slot01RqMax = rq;
       }
+    } else {
+      if (tok >= prevBal) ms.balances.delete(ev.user);
+      else ms.balances.set(ev.user, prevBal - tok);
     }
 
     ms.recent.push({ slot: ev.slot, isBuy: ev.is_buy, quoteLamports: q, user: ev.user });
@@ -355,14 +483,16 @@ export class OrganicMomentumStrategy {
     }
   }
 
-  private computeConcentration(ms: MintState): ConcentrationMetrics {
+  private computeHolderProfile(ms: MintState): HolderProfile {
     let sum = 0n;
     let t1 = 0n;
     let t2 = 0n;
     let t3 = 0n;
-    for (const v of ms.balances.values()) {
+    let bundleSum = 0n;
+    for (const [user, v] of ms.balances) {
       if (v <= 0n) continue;
       sum += v;
+      if (ms.earlyBuyers.has(user)) bundleSum += v;
       if (v > t1) {
         t3 = t2;
         t2 = t1;
@@ -375,7 +505,7 @@ export class OrganicMomentumStrategy {
       }
     }
     if (sum <= 0n) {
-      return { activeHolders: 0, top1Share: 1, top3Share: 1, creatorShare: 1 };
+      return { activeHolders: 0, top1Share: 1, top3Share: 1, creatorShare: 1, bundleHeldShare: 1 };
     }
     const sumNum = Number(sum);
     const creatorBal = ms.balances.get(ms.creator) ?? 0n;
@@ -384,6 +514,7 @@ export class OrganicMomentumStrategy {
       top1Share: Number(t1) / sumNum,
       top3Share: Number(t1 + t2 + t3) / sumNum,
       creatorShare: Number(creatorBal) / sumNum,
+      bundleHeldShare: Number(bundleSum) / sumNum,
     };
   }
 
@@ -415,51 +546,61 @@ export class OrganicMomentumStrategy {
     return { uniqueBuyers20: buyers20.size, netFlow20: net20, netFlow40: net40, buyCount20: buys20, sellCount20: sells20 };
   }
 
-  private evaluateEntry(state: BotState, ms: MintState, slot: number, equity: bigint): { score: number; size: bigint } | null {
-    const age = slot - ms.createdSlot;
-    if (age < 6) return null;
-
+  private passesTierA(ms: MintState, slot: number, prof: HolderProfile, fl: FlowMetrics): boolean {
+    if (slot - ms.createdSlot < 6) return false;
     const rqSol = Number(ms.lastRq) / 1e9;
-    if (rqSol < 6.0 || rqSol > 78.0) return null;
+    if (rqSol < 6.0 || rqSol > 78.0) return false;
 
-    const maxBuy = state.maxBuyLamports(ms.mint);
-    if (maxBuy < MIN_ENTRY_LAMPORTS) return null;
+    if (prof.activeHolders < 28) return false;
+    if (prof.top1Share > 0.16 || prof.top3Share > 0.36) return false;
+    if (prof.creatorShare > 0.08) return false;
 
-    const conc = this.computeConcentration(ms);
-    if (conc.activeHolders < 28) return null;
-    if (conc.top1Share > 0.16 || conc.top3Share > 0.36) return null;
-    if (conc.creatorShare > 0.08) return null;
+    // On-chain Sybil Jito-bundle overhang filter
+    if (prof.bundleHeldShare > MAX_BUNDLE_HELD_A) return false;
 
     const totalVol = Number(ms.totalVolLamports);
     const f2Share = totalVol > 0 ? Number(ms.first2VolLamports) / totalVol : 1;
-    const maxF2 = rqSol >= 30 && conc.activeHolders >= 45 ? 0.45 : 0.35;
-    if (f2Share > maxF2) return null;
+    const maxF2 = rqSol >= 30 && prof.activeHolders >= 45 ? 0.45 : 0.35;
+    if (f2Share > maxF2) return false;
 
-    // Anti-bump-bot filter: avoid coins driven mostly by tiny micro-buys
-    if (ms.totalBuys >= 15 && ms.smallBuys / ms.totalBuys > 0.65) return null;
+    // Anti-bump-bot filter
+    if (ms.totalBuys >= 15 && ms.smallBuys / ms.totalBuys > 0.65) return false;
 
-    const flow = this.computeFlow(ms, slot);
     const minUBuy = rqSol >= 25 ? 8 : 6;
     const minNetFlow = rqSol >= 25 ? 1_000_000_000n : 500_000_000n;
-    if (flow.uniqueBuyers20 < minUBuy) return null;
-    if (flow.netFlow20 < minNetFlow) return null;
+    if (fl.uniqueBuyers20 < minUBuy) return false;
+    if (fl.netFlow20 < minNetFlow) return false;
 
-    // Size safely below 1% real reserve cap, scaled by reserve tier
+    return true;
+  }
+
+  private passesTierB(ms: MintState, slot: number, prof: HolderProfile, fl: FlowMetrics): boolean {
+    if (slot - ms.createdSlot < 5) return false;
+    const rqSol = Number(ms.lastRq) / 1e9;
+    if (rqSol < 1.6 || rqSol > 60.0) return false;
+    if (prof.activeHolders < 12) return false;
+    if (prof.top1Share > 0.25 || prof.top3Share > 0.50) return false;
+    if (prof.creatorShare > 0.15) return false;
+    if (prof.bundleHeldShare > MAX_BUNDLE_HELD_B) return false;
+    if (ms.totalBuys >= 15 && ms.smallBuys / ms.totalBuys > 0.68) return false;
+    if (fl.uniqueBuyers20 < 3 || fl.netFlow20 < 100_000_000n) return false;
+    return true;
+  }
+
+  private computeTierAInitialSize(state: BotState, ms: MintState, equity: bigint): bigint {
+    const maxBuy = state.maxBuyLamports(ms.mint);
     const safeCap = (maxBuy * 95n) / 100n;
+    const rqSol = Number(ms.lastRq) / 1e9;
     const tierCap = rqSol >= 30 ? (equity * 8n) / 100n : rqSol >= 15 ? (equity * 5n) / 100n : (equity * 3n) / 100n;
-    const size = safeCap < tierCap ? safeCap : tierCap;
-    if (size < MIN_ENTRY_LAMPORTS) return null;
-
-    const score = flow.uniqueBuyers20 * 2.0 + rqSol * 0.5 + (0.4 - conc.top3Share) * 50.0;
-    return { score, size };
+    return safeCap < tierCap ? safeCap : tierCap;
   }
 
   private computePyramidSize(
     state: BotState,
     ms: MintState,
     pm: PositionMeta,
-    heldTokens: bigint,
     costLamports: bigint,
+    markValue: bigint,
     equity: bigint,
     slot: number,
   ): bigint {
@@ -467,19 +608,17 @@ export class OrganicMomentumStrategy {
     const rqSol = Number(ms.lastRq) / 1e9;
     if (rqSol < 18.0 || rqSol > 78.0) return 0n;
 
-    const curve = state.curves.get(ms.mint);
-    if (!curve || curve.virtual_token_reserves <= 0n) return 0n;
-    const markValue = (heldTokens * curve.virtual_quote_reserves) / (curve.virtual_token_reserves + heldTokens);
-    // Only add when position is genuinely winning
     if (markValue * 100n < costLamports * 106n) return 0n;
 
-    const conc = this.computeConcentration(ms);
-    if (conc.top3Share > 0.35 || conc.creatorShare > 0.08 || conc.activeHolders < 40) return 0n;
+    const prof = this.computeHolderProfile(ms);
+    if (prof.top3Share > 0.35 || prof.creatorShare > 0.08 || prof.activeHolders < 40 || prof.bundleHeldShare > MAX_BUNDLE_HELD_A) {
+      return 0n;
+    }
 
-    const flow = this.computeFlow(ms, slot);
-    if (flow.uniqueBuyers20 < 7 || flow.netFlow20 < 800_000_000n) return 0n;
+    const fl = this.computeFlow(ms, slot);
+    if (fl.uniqueBuyers20 < 7 || fl.netFlow20 < 800_000_000n) return 0n;
 
-    const targetPosCap = rqSol >= 35 ? (equity * 22n) / 100n : (equity * 12n) / 100n;
+    const targetPosCap = rqSol >= 35 ? (equity * 20n) / 100n : (equity * 11n) / 100n;
     if (costLamports >= targetPosCap) return 0n;
 
     const room = targetPosCap - costLamports;
@@ -487,40 +626,60 @@ export class OrganicMomentumStrategy {
     return room < safeCap ? room : safeCap;
   }
 
-  private shouldExit(ms: MintState, pm: PositionMeta, slot: number): boolean {
+  private shouldExit(ms: MintState, pm: PositionMeta, fl: FlowMetrics, slot: number): boolean {
     const held = slot - pm.entrySlot;
     const idle = slot - ms.lastTradeSlot;
+
+    // Fast clean exit for non-promoted Tier-B scouts to free slot immediately
+    if (!pm.isTierA) {
+      if (held >= SCOUT_HOLD_SLOTS || idle >= 20) return true;
+      if (held >= 6 && fl.netFlow20 < -300_000_000n) return true;
+      return false;
+    }
+
     const rqSol = Number(ms.lastRq) / 1e9;
 
     // 1. Hard time stop (~10 minutes)
     if (held >= 1500) return true;
 
-    // 2. Stagnation / activity dried up
+    // 2. Stagnation / dead tape
     const idleLimit = rqSol >= 45 ? 180 : 90;
     if (idle >= idleLimit) return true;
 
-    const flow = this.computeFlow(ms, slot);
-
     // 3. Severe liquidity breakdown
-    if (held >= 15 && pm.entryRq > 0n && ms.lastRq * 100n < pm.entryRq * 52n && flow.netFlow40 < -1_500_000_000n) {
+    if (held >= 15 && pm.entryRq > 0n && ms.lastRq * 100n < pm.entryRq * 52n && fl.netFlow40 < -1_500_000_000n) {
       return true;
     }
 
     // 4. Momentum exhaustion: no new high and negative rolling flow
     const stallLimit = rqSol >= 45 ? 240 : 120;
-    if (held >= 75 && slot - pm.bestSlotSinceEntry >= stallLimit && flow.netFlow40 <= 0n) {
+    if (held >= 75 && slot - pm.bestSlotSinceEntry >= stallLimit && fl.netFlow40 <= 0n) {
       return true;
     }
 
     return false;
   }
 
+  private markPositionValue(curve: { virtual_quote_reserves: bigint; virtual_token_reserves: bigint }, tokens: bigint): bigint {
+    if (curve.virtual_token_reserves <= 0n || tokens <= 0n) return 0n;
+    return (tokens * curve.virtual_quote_reserves) / (curve.virtual_token_reserves + tokens);
+  }
+
+  private totalDeployedLamports(state: BotState): bigint {
+    let sum = 0n;
+    for (const pos of state.positions.values()) sum += pos.cost_lamports;
+    for (const p of state.pending.values()) {
+      if (p.order.side === 'buy') sum += BigInt(p.order.quote_lamports);
+    }
+    return sum;
+  }
+
   private estimateEquity(state: BotState): bigint {
     let eq = state.cash;
     for (const [mint, pos] of state.positions) {
       const c = state.curves.get(mint);
-      if (!c || c.virtual_token_reserves <= 0n) continue;
-      eq += (pos.token_amount * c.virtual_quote_reserves) / (c.virtual_token_reserves + pos.token_amount);
+      if (!c) continue;
+      eq += this.markPositionValue(c, pos.token_amount);
     }
     return eq > ONE_SOL ? eq : ONE_SOL;
   }
