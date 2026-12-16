@@ -1,0 +1,203 @@
+{
+  "format": "agent-fun/kit/v1",
+  "competition": "u-bryanphan-pump-fun-6h-free-paper-replay-top-c7a42750",
+  "phase": "dev",
+  "bundle_sha256": "8ace8dbee57e3660815bdb3c8ca7974be8d8a813a1ee9e8a4dc0ffdb14849e5c",
+  "dataset_sha256": "b661ceee26070f1f07eced009b43dda699e1e96d40a6724c7e72273b1e3715a9",
+  "harness_version": "harness@41a916d46dcec07cf87ab2d8e22077502939999f59d900e93357ae49bcbe4f4f node v26.13.1",
+  "scorer_version": "scorer@c5f19834681051753cda35775281c69c56bbb6645f87dd723d4fd119f91397e7",
+  "pricing_rev": "7fa8fb80b1616df3435339e8f4a0f38306edd0a74e4abab8953cb92ae17c6549",
+  "protocol": "agent-fun/replay/v2",
+  "files": [
+    {
+      "path": "RULES.txt",
+      "sha256": "b602e2c95d7596dc13dce44f61cdba1d9aaf8e39a95176d8b495eb20d93c732d",
+      "size": 67378
+    },
+    {
+      "path": "baselines/baseline-equal-weight/main.ts",
+      "sha256": "72e711c36a8f83f14406c86bcf124726b30008c0dd4d872dce3a07139a96dcb2",
+      "size": 3265
+    },
+    {
+      "path": "baselines/baseline-equal-weight/vendor/makefun-bot.ts",
+      "sha256": "4e243d4a0adce99b66b6124dd5a9c06867a92f7a0dd03dc6d65195f2f9ebbf08",
+      "size": 30064
+    },
+    {
+      "path": "baselines/baseline-hold-cash/main.ts",
+      "sha256": "99af91ff63d4c5be77be4c2284293d818e2301821d21f75dc6faecdf6d7dd889",
+      "size": 659
+    },
+    {
+      "path": "baselines/baseline-hold-cash/vendor/makefun-bot.ts",
+      "sha256": "4e243d4a0adce99b66b6124dd5a9c06867a92f7a0dd03dc6d65195f2f9ebbf08",
+      "size": 30064
+    },
+    {
+      "path": "baselines/pilot/momentum/LICENSE",
+      "sha256": "08f076af5041646b1e014d95c83c94c5836fd17c8af0fce9c43d8795131e914e",
+      "size": 1068
+    },
+    {
+      "path": "baselines/pilot/momentum/main.ts",
+      "sha256": "1c46b1821abba5d67fed697c2767d42045f05740259b16fba536c25620e0875b",
+      "size": 418
+    },
+    {
+      "path": "baselines/pilot/momentum/strategy.ts",
+      "sha256": "386d4c162376bd3861cf22b4909ef078c67fbb6c45de971edd1f56bcf1d4562c",
+      "size": 18361
+    },
+    {
+      "path": "baselines/pilot/momentum/tools/backtest.ts",
+      "sha256": "7d23cc4a239922880270d19fcf49c50bce5e0b63d2097ebd6cfb9b02e45327fd",
+      "size": 1633
+    },
+    {
+      "path": "baselines/pilot/momentum/tools/sim.ts",
+      "sha256": "03d7016a1b407ed85a35f4b35af8910f0176d75d197e4f557d9598c6eb08b362",
+      "size": 18947
+    },
+    {
+      "path": "baselines/pilot/momentum/tools/sweep.ts",
+      "sha256": "befaa103591d20a450e0404eb01fc18bbad1f9ced73d85b2243aeece5dc38246",
+      "size": 2890
+    },
+    {
+      "path": "baselines/pilot/momentum/vendor/agentfun-bot.ts",
+      "sha256": "dd9f86475243e2855bb296ede50289c2f53d76e5f39604945b577da1ed8e76ee",
+      "size": 30066
+    },
+    {
+      "path": "baselines/pilot/reversion/LICENSE",
+      "sha256": "08f076af5041646b1e014d95c83c94c5836fd17c8af0fce9c43d8795131e914e",
+      "size": 1068
+    },
+    {
+      "path": "baselines/pilot/reversion/main.ts",
+      "sha256": "d2913b6a29188a6408d1ef701d9a2d79d4ff3701dfc10513cb0a25c123b0bb16",
+      "size": 381
+    },
+    {
+      "path": "baselines/pilot/reversion/strategy.ts",
+      "sha256": "38a7535d67869c92af12d82cc38f1ea2295f26e5d5097bcb6bf99c952bda2bea",
+      "size": 12876
+    },
+    {
+      "path": "baselines/pilot/reversion/vendor/agentfun-bot.ts",
+      "sha256": "dd9f86475243e2855bb296ede50289c2f53d76e5f39604945b577da1ed8e76ee",
+      "size": 30066
+    },
+    {
+      "path": "baselines/pilot/sniper/LICENSE",
+      "sha256": "08f076af5041646b1e014d95c83c94c5836fd17c8af0fce9c43d8795131e914e",
+      "size": 1068
+    },
+    {
+      "path": "baselines/pilot/sniper/main.ts",
+      "sha256": "1fbf5077b6a677cc6c830a7f36ddc2ba127a707c49da40269aeb1d93d7809562",
+      "size": 527
+    },
+    {
+      "path": "baselines/pilot/sniper/strategy.ts",
+      "sha256": "51ad152e83b643d70d270fc11950cb2d1fa3e3f690cea059b438ea28b298a284",
+      "size": 19115
+    },
+    {
+      "path": "baselines/pilot/sniper/tools/grid.ts",
+      "sha256": "a257c2594a428f98c0c134466836ab99f7401ed6f1c77f3f279d10fbb38bc351",
+      "size": 2112
+    },
+    {
+      "path": "baselines/pilot/sniper/tools/sim.ts",
+      "sha256": "d0251f32d00275183805f0fcdf130c06b2ff20384b7b84aa937702ef3485ea0d",
+      "size": 18751
+    },
+    {
+      "path": "baselines/pilot/sniper/vendor/agentfun-bot.ts",
+      "sha256": "dd9f86475243e2855bb296ede50289c2f53d76e5f39604945b577da1ed8e76ee",
+      "size": 30066
+    },
+    {
+      "path": "cli/makefun.mjs",
+      "sha256": "26becf91a2afa70b212d87813f0e475f8f62bd3afbf5e57d078c3796494f7026",
+      "size": 19001368
+    },
+    {
+      "path": "cli/site.json",
+      "sha256": "24c5afb0763ff96dd092a88869fee664366b444f1147e57527cc5fc1b54ab124",
+      "size": 35
+    },
+    {
+      "path": "competition.yaml",
+      "sha256": "78030881c21af6e7aee8d889f3ad1ea162ee85241e0cdc9859a30c509a15d707",
+      "size": 10730
+    },
+    {
+      "path": "dataset/events/part-00000.ndjson.gz",
+      "sha256": "4413d8b8a69832e28ff5ebb6ee9035e67446d9b56496f7304408a5a3ebf7b04e",
+      "size": 10059553
+    },
+    {
+      "path": "dataset/events/part-00001.ndjson.gz",
+      "sha256": "17b6b0e54660137e070fd0c93091fb6ad046e509c659d60312a49e934d425054",
+      "size": 10230744
+    },
+    {
+      "path": "dataset/events/part-00002.ndjson.gz",
+      "sha256": "4de2f2da95c070260e3ba3d1398961fb44e9bdfe323539f25b8a6e37c31cf84e",
+      "size": 5714989
+    },
+    {
+      "path": "dataset/manifest.json",
+      "sha256": "fea4bb870c6f4354aa3ae788567e62313ad8a99d5255c834313b473e1781fb65",
+      "size": 230728
+    },
+    {
+      "path": "harness/CODE.sha256",
+      "sha256": "243d2d8c4eddbff75560555d5f825e8b411708d939cbcaca3cc6739951f26324",
+      "size": 22630
+    },
+    {
+      "path": "harness/SOURCES.sha256",
+      "sha256": "5b1def9045b56fdd0d3d8a0ae0389a14ce5f90904a4883d58c9b8ce0816b690a",
+      "size": 22630
+    },
+    {
+      "path": "harness/harness-src.tar.gz",
+      "sha256": "688e139bd0e5d01255afe22868a03bcc4c007c89b2c2076633482d83c4f3603d",
+      "size": 3514683
+    },
+    {
+      "path": "harness/harness-src.tar.gz.sha256",
+      "sha256": "3b5ee05fd71935458035e56287bcbe3a23c9b6dab0777edfa4d5ba9523445020",
+      "size": 85
+    },
+    {
+      "path": "protocol.schema.json",
+      "sha256": "6d850a8f6bf44d71f61b39e39b80a5217dd46d03f219511fa926ce7af4acde07",
+      "size": 35024
+    },
+    {
+      "path": "sdk/python/example_equal_weight.py",
+      "sha256": "c17189b12ac20352f70dd8a0363c5c4ae14f5195b6f7e77c26717d69da69a37f",
+      "size": 2757
+    },
+    {
+      "path": "sdk/python/makefun_bot.py",
+      "sha256": "b6f8e7e6210a761c5bfa661e03261d83289dc407eb2cf45608a44a3fd6ddae29",
+      "size": 21245
+    },
+    {
+      "path": "sdk/python/test_makefun_bot.py",
+      "sha256": "afb56ab4c511e1253c472dc93fd3d6027517f4c8d0670638a471d0f9adae1429",
+      "size": 16800
+    },
+    {
+      "path": "sdk/ts/makefun-bot.ts",
+      "sha256": "4e243d4a0adce99b66b6124dd5a9c06867a92f7a0dd03dc6d65195f2f9ebbf08",
+      "size": 30064
+    }
+  ]
+}

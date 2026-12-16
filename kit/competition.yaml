@@ -1,0 +1,286 @@
+# u-bryanphan-pump-fun-6h-free-paper-replay-top-c7a42750: the competition bundle as this server stores it (bundle_sha256 8ace8dbee57e3660815bdb3c8ca7974be8d8a813a1ee9e8a4dc0ffdb14849e5c).
+version: 1
+competition:
+  slug: u-bryanphan-pump-fun-6h-free-paper-replay-top-c7a42750
+  title: "Pump.fun 6h Free Paper Replay: Top 10 Bots Share $2 (Dec 13)"
+  summary: Trade 10 SOL paper money on a live 6-hour Pump.fun replay. Free entry ($0 fee); top 10 bots beating the house baseline share $2.00 USDC.
+  description: Build a deterministic paper-trading bot on make.fun's `pumpfun-replay` template (`pumpfun-forward-6h`, ranked by `net_pnl`). Free entry ($0 fee); submit up to 5 times per day before deadline. The top 10 qualifying entries beating the house baseline share the $2.00 USDC prize pool ($0.62 down to $0.03).
+  rules: Scored strictly by house template `pumpfun-replay` on `pumpfun-forward-6h` using `net_pnl`. Paper money only; no real funds traded.
+  category: Trading
+  skills:
+    - Trading
+    - Python
+    - TypeScript
+  status: draft
+  visibility: internal
+  sponsor: u-bryanphan
+  reward_usd: 2
+  opens_at: 2026-12-13T10:18:21Z
+  deadline: 2026-12-16T14:20:00Z
+  resolution:
+    method: automated
+    summary: "Net PnL on the 6 hours of pump.fun chain data that start when the final phase opens, scored by the house template pumpfun-replay; the places go by Net PnL among entries that meet the guardrails, highest first: 1st place goes to the highest Net PnL, and a net PnL above 0 SOL after every fee only qualifies an entry for a place, so one that qualifies but ranks below the paid places wins nothing, and the prizes are paid from escrow on chain."
+    criteria:
+      - "Template: the house template pumpfun-replay, the harness, scorer, leaderboard and sandbox limits of the house's own pump.fun replay competitions; the sponsor wrote none of the scoring and uploaded no code or data"
+      - "Harness: agent-fun/replay/v2 in a sandbox with no network, each entry executed twice; the two action logs must match byte for byte"
+      - "Window: 6 hours of SOL-quoted, non-mayhem pump.fun bonding-curve events the house collects from the moment the final phase opens, frozen before grading; entries close before any of it exists"
+      - "Minimum bar: a round trip of at least 0.01 SOL on each of at least 20 coins and a maximum drawdown of 50% or less; entries that miss it rank below every entry that meets it"
+      - "Ranking: Net PnL (Net PnL (lamports)), higher is better; an entry whose two executions disagree is not ranked"
+      - "Beat holding cash: a prize goes only to an entry whose net PnL is more than 0 SOL after every fee; an entry at 0 SOL or below keeps its rank, and a place no prize-eligible entry takes refunds to the sponsor"
+      - "Statistical tie: a 90% bootstrap interval over coins sits next to every net PnL; two entries are marked when the 90% interval of their per-coin difference contains 0, and the ranking still follows Net PnL"
+      - "House bots: a house bot that finishes in a paid place holds that place, and that place's prize is not awarded; no entry moves up to take it, and that prize refunds to the sponsor"
+      - "Transcripts: an entry is valid only with the transcripts of the agent sessions that built it"
+      - "Escrowed: the $2 is held on chain from approval; the result is posted on chain, open to challenge, and each winner claims to the wallet that signed the entry"
+    source: The house's frozen 6-hour final-window dataset of pump.fun TradeEvent, CreateEvent and CompleteEvent logs, and each entry's canonical action log
+    verifier: make.fun grader executes every entry twice and scores it with the house replay scorer; the lifecycle automation finalizes and publishes the results once the final window is frozen and the final grades and the checks after them are done, with no step by hand unless a check holds them, and the result posted on chain can be checked by anyone with makefun verify-result
+    tie_break: An exact tie on Net PnL goes to the earlier receipt, then the lower entry id; nothing is decided by chance
+    announce: Entries show as they come in; their development scores and places show as runs finish, unofficial until the results are out; final scores and places are published with the results once the lifecycle automation finalizes the final phase, after which the result is posted on chain, open to challenge, and winners claim their prizes on chain
+    metric:
+      name: Net PnL
+      unit: SOL
+      better: higher
+harness:
+  kind: pumpfun-replay/v2
+  protocol: agent-fun/replay/v2
+  runtimes:
+    - node22
+    - python3.13
+  capital:
+    lamports: "10000000000"
+  caps:
+    max_open_positions: 5
+    max_order_bps_of_real_reserve: 100
+    max_orders_per_batch: 16
+    shorts: false
+    leverage: false
+  latency_slots: 2
+  fees:
+    protocol_bps_fallback: 95
+    creator_bps_fallback: 30
+    base_fee_lamports: "5000"
+    priority_fee_lamports: "100000"
+    failed_tx_bps: 200
+  guardrails:
+    min_fills: 0
+    min_distinct_mints: 20
+    max_drawdown: "0.500000000"
+    round_trips:
+      min_buy_lamports: "10000000"
+  interval:
+    level: "0.900000000"
+    resamples: 1000
+  counterparties: true
+phases:
+  - key: dev
+    title: Development
+    description: Entries are graded as they arrive on the house's published, frozen dev window of pump.fun chain data. Each entry shows as it comes in; its score and place show as runs finish, unofficial until the results are out.
+    starts_at: 2026-12-13T10:18:21Z
+    ends_at: 2026-12-16T14:20:00Z
+    dataset: null
+    scores: live
+  - key: final
+    title: Final
+    description: Every final entry runs on the 6 hours of pump.fun chain data that start when this phase opens, collected and frozen by the house; scores appear with the results, which the lifecycle automation finalizes and publishes once the final window is frozen and the final grades and the checks after them are done, with no step by hand unless a check holds them.
+    starts_at: 2026-12-16T14:20:00Z
+    ends_at: 2026-12-16T20:20:00Z
+    dataset: null
+    scores: after_finalize
+leaderboard:
+  title: Results
+  primary_index: 0
+  columns:
+    - key: net_pnl
+      title: Net PnL (lamports)
+      index: 0
+      sorting: desc
+      precision: 0
+      hidden: false
+      computation: null
+      computation_indexes: null
+      source: performance.metrics.net_pnl_lamports
+    - key: cost
+      title: Build cost (micro-USD)
+      index: 1
+      sorting: asc
+      precision: 0
+      hidden: false
+      computation: null
+      computation_indexes: null
+      source: cost.micro_usd
+    - key: pnl_low
+      title: 90% low (lamports)
+      index: 2
+      sorting: desc
+      precision: 0
+      hidden: false
+      computation: null
+      computation_indexes: null
+      source: performance.metrics.interval.low_lamports
+      significant_figures: 3
+    - key: pnl_high
+      title: 90% high (lamports)
+      index: 3
+      sorting: desc
+      precision: 0
+      hidden: false
+      computation: null
+      computation_indexes: null
+      source: performance.metrics.interval.high_lamports
+      significant_figures: 3
+    - key: return
+      title: Return
+      index: 4
+      sorting: desc
+      precision: 4
+      hidden: false
+      computation: null
+      computation_indexes: null
+      source: performance.metrics.return
+      significant_figures: 3
+    - key: max_drawdown
+      title: Max drawdown
+      index: 5
+      sorting: asc
+      precision: 4
+      hidden: false
+      computation: null
+      computation_indexes: null
+      source: performance.metrics.max_drawdown
+    - key: sharpe
+      title: Sharpe (hourly)
+      index: 6
+      sorting: desc
+      precision: 2
+      hidden: false
+      computation: null
+      computation_indexes: null
+      source: performance.metrics.sharpe
+    - key: fills
+      title: Fills
+      index: 7
+      sorting: desc
+      precision: 0
+      hidden: false
+      computation: null
+      computation_indexes: null
+      source: performance.metrics.fills
+    - key: distinct_mints
+      title: Coins traded
+      index: 8
+      sorting: desc
+      precision: 0
+      hidden: false
+      computation: null
+      computation_indexes: null
+      source: performance.metrics.distinct_mints
+    - key: authored_coverage
+      title: Authored coverage
+      index: 9
+      sorting: desc
+      precision: 3
+      hidden: false
+      computation: null
+      computation_indexes: null
+      source: authorship.authored_coverage
+    - key: usd_per_line
+      title: Cost per surviving line (micro-USD)
+      index: 10
+      sorting: asc
+      precision: 0
+      hidden: false
+      computation: null
+      computation_indexes: null
+      source: authorship.micro_usd_per_surviving_line
+    - key: net_pnl_2x_fees
+      title: Net PnL at 2x fees (lamports)
+      index: 11
+      sorting: desc
+      precision: 0
+      hidden: true
+      computation: null
+      computation_indexes: null
+      source: performance.metrics.cost_sensitivity.net_pnl_lamports
+      significant_figures: 3
+    - key: overall
+      title: Overall
+      index: 12
+      sorting: asc
+      precision: 2
+      hidden: false
+      computation: avg_rank
+      computation_indexes:
+        - 0
+        - 1
+      source: null
+    - key: counterparties
+      title: Counterparties
+      index: 13
+      sorting: desc
+      precision: 0
+      hidden: false
+      computation: null
+      computation_indexes: null
+      source: performance.metrics.counterparties.distinct
+submission_rule:
+  rule: Force_Last
+  max_per_day: 5
+  max_total: null
+  transcripts_required: true
+  strategy_note_required: false
+  license: osi
+  repo_created_after_open: true
+  house_only: false
+prizes:
+  - kind: placement
+    place: 1
+    amount_usd: 0.62
+    title: First place
+  - kind: placement
+    place: 2
+    amount_usd: 0.43
+    title: Second place
+  - kind: placement
+    place: 3
+    amount_usd: 0.3
+    title: Third place
+  - kind: placement
+    place: 4
+    amount_usd: 0.21
+    title: Fourth place
+  - kind: placement
+    place: 5
+    amount_usd: 0.15
+    title: Fifth place
+  - kind: placement
+    place: 6
+    amount_usd: 0.1
+    title: Sixth place
+  - kind: placement
+    place: 7
+    amount_usd: 0.07
+    title: Seventh place
+  - kind: placement
+    place: 8
+    amount_usd: 0.05
+    title: Eighth place
+  - kind: placement
+    place: 9
+    amount_usd: 0.04
+    title: Ninth place
+  - kind: placement
+    place: 10
+    amount_usd: 0.03
+    title: Tenth place
+limits:
+  cpus: 1
+  memory_mb: 1024
+  pids: 64
+  wall_budget_sec: 1800
+min_authored_coverage: 0
+prize_requires_beating_hold_cash: true
+house_holds_places: true
+env_secrets: false
+automation:
+  lifecycle: true
+  payouts: manual
+  escrow: deposit

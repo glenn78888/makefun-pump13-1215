@@ -1,0 +1,1002 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://make.fun/schemas/agent-fun/replay/v2.json",
+  "title": "agent-fun/replay/v2",
+  "description": "makefun replay protocol v2: newline-delimited JSON, harness -> bot on stdin (hello, batch..., done), bot -> harness on stdout (one reply per batch, echoing its seq). Harness lines are at most 1048576 bytes, bot lines at most 65536 bytes (UTF-8, the newline not counted). Client ids starting with _ are reserved for the harness's closes. u64 values are decimal strings.",
+  "$defs": {
+    "harness_message": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "hello"
+            },
+            "protocol": {
+              "type": "string",
+              "const": "agent-fun/replay/v2"
+            },
+            "seed": {
+              "type": "string",
+              "pattern": "^(0|[1-9][0-9]{0,19})$"
+            },
+            "universe": {
+              "type": "object",
+              "properties": {
+                "program": {
+                  "type": "string",
+                  "const": "6EF8rrecthR5Dkzon8Nwu78hRvfCKubJ14M5uBEwF6P"
+                },
+                "quote": {
+                  "type": "string",
+                  "const": "SOL"
+                },
+                "mayhem": {
+                  "type": "string",
+                  "const": "excluded"
+                },
+                "exclude_cashback": {
+                  "type": "boolean",
+                  "const": true
+                },
+                "sample": {
+                  "type": "object",
+                  "properties": {
+                    "hash": {
+                      "type": "string",
+                      "const": "sha256"
+                    },
+                    "modulus": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 9007199254740991
+                    },
+                    "residue": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    }
+                  },
+                  "required": [
+                    "hash",
+                    "modulus",
+                    "residue"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "required": [
+                "program",
+                "quote",
+                "mayhem",
+                "exclude_cashback",
+                "sample"
+              ],
+              "additionalProperties": false
+            },
+            "capital": {
+              "type": "object",
+              "properties": {
+                "lamports": {
+                  "type": "string",
+                  "pattern": "^(0|[1-9][0-9]{0,19})$"
+                }
+              },
+              "required": [
+                "lamports"
+              ],
+              "additionalProperties": false
+            },
+            "caps": {
+              "type": "object",
+              "properties": {
+                "max_open_positions": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 9007199254740991
+                },
+                "max_order_bps_of_real_reserve": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 10000
+                },
+                "max_orders_per_batch": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                },
+                "shorts": {
+                  "type": "boolean",
+                  "const": false
+                },
+                "leverage": {
+                  "type": "boolean",
+                  "const": false
+                }
+              },
+              "required": [
+                "max_open_positions",
+                "max_order_bps_of_real_reserve",
+                "max_orders_per_batch",
+                "shorts",
+                "leverage"
+              ],
+              "additionalProperties": false
+            },
+            "latency_slots": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "fees": {
+              "type": "object",
+              "properties": {
+                "protocol_bps_fallback": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 10000
+                },
+                "creator_bps_fallback": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 10000
+                },
+                "base_fee_lamports": {
+                  "type": "string",
+                  "pattern": "^(0|[1-9][0-9]{0,19})$"
+                },
+                "priority_fee_lamports": {
+                  "type": "string",
+                  "pattern": "^(0|[1-9][0-9]{0,19})$"
+                },
+                "failed_tx_bps": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 10000
+                }
+              },
+              "required": [
+                "protocol_bps_fallback",
+                "creator_bps_fallback",
+                "base_fee_lamports",
+                "priority_fee_lamports",
+                "failed_tx_bps"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "type",
+            "protocol",
+            "seed",
+            "universe",
+            "capital",
+            "caps",
+            "latency_slots",
+            "fees"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "batch"
+            },
+            "seq": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "slot": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "events": {
+              "type": "array",
+              "items": {
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "event": {
+                        "type": "string",
+                        "const": "TradeEvent"
+                      },
+                      "mint": {
+                        "type": "string",
+                        "pattern": "^[1-9A-HJ-NP-Za-km-z]{32,44}$"
+                      },
+                      "sol_amount": {
+                        "type": "string",
+                        "pattern": "^(0|[1-9][0-9]{0,19})$"
+                      },
+                      "token_amount": {
+                        "type": "string",
+                        "pattern": "^(0|[1-9][0-9]{0,19})$"
+                      },
+                      "is_buy": {
+                        "type": "boolean"
+                      },
+                      "user": {
+                        "type": "string",
+                        "pattern": "^[1-9A-HJ-NP-Za-km-z]{32,44}$"
+                      },
+                      "timestamp": {
+                        "type": "string",
+                        "pattern": "^(0|-?[1-9][0-9]{0,18})$"
+                      },
+                      "virtual_sol_reserves": {
+                        "type": "string",
+                        "pattern": "^(0|[1-9][0-9]{0,19})$"
+                      },
+                      "virtual_token_reserves": {
+                        "type": "string",
+                        "pattern": "^(0|[1-9][0-9]{0,19})$"
+                      },
+                      "real_sol_reserves": {
+                        "type": "string",
+                        "pattern": "^(0|[1-9][0-9]{0,19})$"
+                      },
+                      "real_token_reserves": {
+                        "type": "string",
+                        "pattern": "^(0|[1-9][0-9]{0,19})$"
+                      },
+                      "fee_recipient": {
+                        "type": "string",
+                        "pattern": "^[1-9A-HJ-NP-Za-km-z]{32,44}$"
+                      },
+                      "fee_basis_points": {
+                        "type": "string",
+                        "pattern": "^(0|[1-9][0-9]{0,19})$"
+                      },
+                      "fee": {
+                        "type": "string",
+                        "pattern": "^(0|[1-9][0-9]{0,19})$"
+                      },
+                      "creator": {
+                        "type": "string",
+                        "pattern": "^[1-9A-HJ-NP-Za-km-z]{32,44}$"
+                      },
+                      "creator_fee_basis_points": {
+                        "type": "string",
+                        "pattern": "^(0|[1-9][0-9]{0,19})$"
+                      },
+                      "creator_fee": {
+                        "type": "string",
+                        "pattern": "^(0|[1-9][0-9]{0,19})$"
+                      },
+                      "track_volume": {
+                        "type": "boolean"
+                      },
+                      "total_unclaimed_tokens": {
+                        "type": "string",
+                        "pattern": "^(0|[1-9][0-9]{0,19})$"
+                      },
+                      "total_claimed_tokens": {
+                        "type": "string",
+                        "pattern": "^(0|[1-9][0-9]{0,19})$"
+                      },
+                      "current_sol_volume": {
+                        "type": "string",
+                        "pattern": "^(0|[1-9][0-9]{0,19})$"
+                      },
+                      "last_update_timestamp": {
+                        "type": "string",
+                        "pattern": "^(0|-?[1-9][0-9]{0,18})$"
+                      },
+                      "ix_name": {
+                        "type": "string"
+                      },
+                      "mayhem_mode": {
+                        "type": "boolean"
+                      },
+                      "cashback_fee_basis_points": {
+                        "type": "string",
+                        "pattern": "^(0|[1-9][0-9]{0,19})$"
+                      },
+                      "cashback": {
+                        "type": "string",
+                        "pattern": "^(0|[1-9][0-9]{0,19})$"
+                      },
+                      "buyback_fee_basis_points": {
+                        "type": "string",
+                        "pattern": "^(0|[1-9][0-9]{0,19})$"
+                      },
+                      "buyback_fee": {
+                        "type": "string",
+                        "pattern": "^(0|[1-9][0-9]{0,19})$"
+                      },
+                      "shareholders": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "address": {
+                              "type": "string",
+                              "pattern": "^[1-9A-HJ-NP-Za-km-z]{32,44}$"
+                            },
+                            "share_bps": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 65535
+                            }
+                          },
+                          "required": [
+                            "address",
+                            "share_bps"
+                          ],
+                          "additionalProperties": false
+                        }
+                      },
+                      "quote_mint": {
+                        "type": "string",
+                        "pattern": "^[1-9A-HJ-NP-Za-km-z]{32,44}$"
+                      },
+                      "quote_amount": {
+                        "type": "string",
+                        "pattern": "^(0|[1-9][0-9]{0,19})$"
+                      },
+                      "virtual_quote_reserves": {
+                        "type": "string",
+                        "pattern": "^(0|[1-9][0-9]{0,19})$"
+                      },
+                      "real_quote_reserves": {
+                        "type": "string",
+                        "pattern": "^(0|[1-9][0-9]{0,19})$"
+                      },
+                      "holder_rewards_bps": {
+                        "type": "string",
+                        "pattern": "^(0|[1-9][0-9]{0,19})$"
+                      },
+                      "holder_rewards": {
+                        "type": "string",
+                        "pattern": "^(0|[1-9][0-9]{0,19})$"
+                      },
+                      "creator_fee_unclaimed": {
+                        "type": "string",
+                        "pattern": "^(0|[1-9][0-9]{0,19})$"
+                      },
+                      "slot": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991
+                      },
+                      "signature": {
+                        "type": "string",
+                        "pattern": "^[1-9A-HJ-NP-Za-km-z]{64,88}$"
+                      },
+                      "block_time": {
+                        "anyOf": [
+                          {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "chain_seq": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991
+                      }
+                    },
+                    "required": [
+                      "event",
+                      "mint",
+                      "sol_amount",
+                      "token_amount",
+                      "is_buy",
+                      "user",
+                      "timestamp",
+                      "virtual_sol_reserves",
+                      "virtual_token_reserves",
+                      "real_sol_reserves",
+                      "real_token_reserves",
+                      "fee_recipient",
+                      "fee_basis_points",
+                      "fee",
+                      "creator",
+                      "creator_fee_basis_points",
+                      "creator_fee",
+                      "track_volume",
+                      "total_unclaimed_tokens",
+                      "total_claimed_tokens",
+                      "current_sol_volume",
+                      "last_update_timestamp",
+                      "ix_name",
+                      "mayhem_mode",
+                      "cashback_fee_basis_points",
+                      "cashback",
+                      "buyback_fee_basis_points",
+                      "buyback_fee",
+                      "shareholders",
+                      "quote_mint",
+                      "quote_amount",
+                      "virtual_quote_reserves",
+                      "real_quote_reserves",
+                      "holder_rewards_bps",
+                      "holder_rewards",
+                      "creator_fee_unclaimed",
+                      "slot",
+                      "signature",
+                      "block_time",
+                      "chain_seq"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "event": {
+                        "type": "string",
+                        "const": "CreateEvent"
+                      },
+                      "name": {
+                        "type": "string"
+                      },
+                      "symbol": {
+                        "type": "string"
+                      },
+                      "uri": {
+                        "type": "string"
+                      },
+                      "mint": {
+                        "type": "string",
+                        "pattern": "^[1-9A-HJ-NP-Za-km-z]{32,44}$"
+                      },
+                      "bonding_curve": {
+                        "type": "string",
+                        "pattern": "^[1-9A-HJ-NP-Za-km-z]{32,44}$"
+                      },
+                      "user": {
+                        "type": "string",
+                        "pattern": "^[1-9A-HJ-NP-Za-km-z]{32,44}$"
+                      },
+                      "creator": {
+                        "type": "string",
+                        "pattern": "^[1-9A-HJ-NP-Za-km-z]{32,44}$"
+                      },
+                      "timestamp": {
+                        "type": "string",
+                        "pattern": "^(0|-?[1-9][0-9]{0,18})$"
+                      },
+                      "virtual_token_reserves": {
+                        "type": "string",
+                        "pattern": "^(0|[1-9][0-9]{0,19})$"
+                      },
+                      "virtual_sol_reserves": {
+                        "type": "string",
+                        "pattern": "^(0|[1-9][0-9]{0,19})$"
+                      },
+                      "real_token_reserves": {
+                        "type": "string",
+                        "pattern": "^(0|[1-9][0-9]{0,19})$"
+                      },
+                      "token_total_supply": {
+                        "type": "string",
+                        "pattern": "^(0|[1-9][0-9]{0,19})$"
+                      },
+                      "token_program": {
+                        "type": "string",
+                        "pattern": "^[1-9A-HJ-NP-Za-km-z]{32,44}$"
+                      },
+                      "is_mayhem_mode": {
+                        "type": "boolean"
+                      },
+                      "is_cashback_enabled": {
+                        "type": "boolean"
+                      },
+                      "quote_mint": {
+                        "type": "string",
+                        "pattern": "^[1-9A-HJ-NP-Za-km-z]{32,44}$"
+                      },
+                      "virtual_quote_reserves": {
+                        "type": "string",
+                        "pattern": "^(0|[1-9][0-9]{0,19})$"
+                      },
+                      "creator_fee_bps": {
+                        "type": "string",
+                        "pattern": "^(0|[1-9][0-9]{0,19})$"
+                      },
+                      "is_holder_reward": {
+                        "type": "boolean"
+                      },
+                      "depth": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 255
+                      },
+                      "slot": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991
+                      },
+                      "signature": {
+                        "type": "string",
+                        "pattern": "^[1-9A-HJ-NP-Za-km-z]{64,88}$"
+                      },
+                      "block_time": {
+                        "anyOf": [
+                          {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "chain_seq": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991
+                      }
+                    },
+                    "required": [
+                      "event",
+                      "name",
+                      "symbol",
+                      "uri",
+                      "mint",
+                      "bonding_curve",
+                      "user",
+                      "creator",
+                      "timestamp",
+                      "virtual_token_reserves",
+                      "virtual_sol_reserves",
+                      "real_token_reserves",
+                      "token_total_supply",
+                      "token_program",
+                      "is_mayhem_mode",
+                      "is_cashback_enabled",
+                      "quote_mint",
+                      "virtual_quote_reserves",
+                      "creator_fee_bps",
+                      "is_holder_reward",
+                      "depth",
+                      "slot",
+                      "signature",
+                      "block_time",
+                      "chain_seq"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "event": {
+                        "type": "string",
+                        "const": "CompleteEvent"
+                      },
+                      "user": {
+                        "type": "string",
+                        "pattern": "^[1-9A-HJ-NP-Za-km-z]{32,44}$"
+                      },
+                      "mint": {
+                        "type": "string",
+                        "pattern": "^[1-9A-HJ-NP-Za-km-z]{32,44}$"
+                      },
+                      "bonding_curve": {
+                        "type": "string",
+                        "pattern": "^[1-9A-HJ-NP-Za-km-z]{32,44}$"
+                      },
+                      "timestamp": {
+                        "type": "string",
+                        "pattern": "^(0|-?[1-9][0-9]{0,18})$"
+                      },
+                      "quote_mint": {
+                        "type": "string",
+                        "pattern": "^[1-9A-HJ-NP-Za-km-z]{32,44}$"
+                      },
+                      "slot": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991
+                      },
+                      "signature": {
+                        "type": "string",
+                        "pattern": "^[1-9A-HJ-NP-Za-km-z]{64,88}$"
+                      },
+                      "block_time": {
+                        "anyOf": [
+                          {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "chain_seq": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991
+                      }
+                    },
+                    "required": [
+                      "event",
+                      "user",
+                      "mint",
+                      "bonding_curve",
+                      "timestamp",
+                      "quote_mint",
+                      "slot",
+                      "signature",
+                      "block_time",
+                      "chain_seq"
+                    ],
+                    "additionalProperties": false
+                  }
+                ]
+              }
+            },
+            "marks": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "mint": {
+                    "type": "string",
+                    "pattern": "^[1-9A-HJ-NP-Za-km-z]{32,44}$"
+                  },
+                  "slot": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "virtual_token_reserves": {
+                    "type": "string",
+                    "pattern": "^(0|[1-9][0-9]{0,19})$"
+                  },
+                  "virtual_quote_reserves": {
+                    "type": "string",
+                    "pattern": "^(0|[1-9][0-9]{0,19})$"
+                  },
+                  "real_token_reserves": {
+                    "type": "string",
+                    "pattern": "^(0|[1-9][0-9]{0,19})$"
+                  },
+                  "real_quote_reserves": {
+                    "type": "string",
+                    "pattern": "^(0|[1-9][0-9]{0,19})$"
+                  }
+                },
+                "required": [
+                  "mint",
+                  "slot",
+                  "virtual_token_reserves",
+                  "virtual_quote_reserves",
+                  "real_token_reserves",
+                  "real_quote_reserves"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "fills": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "client_id": {
+                    "type": "string",
+                    "maxLength": 64,
+                    "pattern": "^(?:[A-Za-z0-9-][A-Za-z0-9_-]{0,63}|_(?:complete|flatten|writeoff)_(?:0|[1-9][0-9]*))$"
+                  },
+                  "mint": {
+                    "type": "string",
+                    "pattern": "^[1-9A-HJ-NP-Za-km-z]{32,44}$"
+                  },
+                  "side": {
+                    "type": "string",
+                    "enum": [
+                      "buy",
+                      "sell"
+                    ]
+                  },
+                  "status": {
+                    "type": "string",
+                    "enum": [
+                      "filled",
+                      "rejected",
+                      "failed"
+                    ]
+                  },
+                  "reason": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "enum": [
+                          "max_slippage",
+                          "max_open_positions",
+                          "max_order_size",
+                          "max_orders_per_batch",
+                          "insufficient_cash",
+                          "insufficient_tokens",
+                          "not_in_universe",
+                          "token_complete",
+                          "zero_amount",
+                          "duplicate_client_id",
+                          "after_end"
+                        ]
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "decided_slot": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "slot": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "quote_lamports": {
+                    "type": "string",
+                    "pattern": "^(0|[1-9][0-9]{0,19})$"
+                  },
+                  "token_amount": {
+                    "type": "string",
+                    "pattern": "^(0|[1-9][0-9]{0,19})$"
+                  },
+                  "fee_lamports": {
+                    "type": "string",
+                    "pattern": "^(0|[1-9][0-9]{0,19})$"
+                  },
+                  "tx_fee_lamports": {
+                    "type": "string",
+                    "pattern": "^(0|[1-9][0-9]{0,19})$"
+                  },
+                  "fee_fallback": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "client_id",
+                  "mint",
+                  "side",
+                  "status",
+                  "reason",
+                  "decided_slot",
+                  "slot",
+                  "quote_lamports",
+                  "token_amount",
+                  "fee_lamports",
+                  "tx_fee_lamports",
+                  "fee_fallback"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "account": {
+              "type": "object",
+              "properties": {
+                "cash_lamports": {
+                  "type": "string",
+                  "pattern": "^(0|[1-9][0-9]{0,19})$"
+                },
+                "positions": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "mint": {
+                        "type": "string",
+                        "pattern": "^[1-9A-HJ-NP-Za-km-z]{32,44}$"
+                      },
+                      "token_amount": {
+                        "type": "string",
+                        "pattern": "^(0|[1-9][0-9]{0,19})$"
+                      },
+                      "cost_lamports": {
+                        "type": "string",
+                        "pattern": "^(0|[1-9][0-9]{0,19})$"
+                      }
+                    },
+                    "required": [
+                      "mint",
+                      "token_amount",
+                      "cost_lamports"
+                    ],
+                    "additionalProperties": false
+                  }
+                }
+              },
+              "required": [
+                "cash_lamports",
+                "positions"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "type",
+            "seq",
+            "slot",
+            "events",
+            "marks",
+            "fills",
+            "account"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "done"
+            },
+            "seq": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "reason": {
+              "type": "string",
+              "enum": [
+                "end_of_data",
+                "aborted"
+              ]
+            },
+            "account": {
+              "type": "object",
+              "properties": {
+                "cash_lamports": {
+                  "type": "string",
+                  "pattern": "^(0|[1-9][0-9]{0,19})$"
+                },
+                "positions": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "mint": {
+                        "type": "string",
+                        "pattern": "^[1-9A-HJ-NP-Za-km-z]{32,44}$"
+                      },
+                      "token_amount": {
+                        "type": "string",
+                        "pattern": "^(0|[1-9][0-9]{0,19})$"
+                      },
+                      "cost_lamports": {
+                        "type": "string",
+                        "pattern": "^(0|[1-9][0-9]{0,19})$"
+                      }
+                    },
+                    "required": [
+                      "mint",
+                      "token_amount",
+                      "cost_lamports"
+                    ],
+                    "additionalProperties": false
+                  }
+                }
+              },
+              "required": [
+                "cash_lamports",
+                "positions"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "type",
+            "seq",
+            "reason",
+            "account"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "bot_message": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "reply"
+        },
+        "seq": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "orders": {
+          "type": "array",
+          "items": {
+            "oneOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "side": {
+                    "type": "string",
+                    "const": "buy"
+                  },
+                  "client_id": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9-][A-Za-z0-9_-]{0,63}$"
+                  },
+                  "mint": {
+                    "type": "string",
+                    "pattern": "^[1-9A-HJ-NP-Za-km-z]{32,44}$"
+                  },
+                  "quote_lamports": {
+                    "type": "string",
+                    "pattern": "^(0|[1-9][0-9]{0,19})$"
+                  },
+                  "max_slippage_bps": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 10000
+                  }
+                },
+                "required": [
+                  "side",
+                  "client_id",
+                  "mint",
+                  "quote_lamports",
+                  "max_slippage_bps"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "side": {
+                    "type": "string",
+                    "const": "sell"
+                  },
+                  "client_id": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9-][A-Za-z0-9_-]{0,63}$"
+                  },
+                  "mint": {
+                    "type": "string",
+                    "pattern": "^[1-9A-HJ-NP-Za-km-z]{32,44}$"
+                  },
+                  "token_amount": {
+                    "type": "string",
+                    "pattern": "^(0|[1-9][0-9]{0,19})$"
+                  },
+                  "max_slippage_bps": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 10000
+                  }
+                },
+                "required": [
+                  "side",
+                  "client_id",
+                  "mint",
+                  "token_amount",
+                  "max_slippage_bps"
+                ],
+                "additionalProperties": false
+              }
+            ]
+          }
+        }
+      },
+      "required": [
+        "type",
+        "seq",
+        "orders"
+      ],
+      "additionalProperties": false
+    }
+  }
+}
